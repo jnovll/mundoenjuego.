@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>El Mundo en Juego (Canvas) — Base</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin:0; height:100%; background:#0b0f1a; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+    .wrap { height:100%; display:grid; grid-template-rows:auto 1fr auto; }
+    header, footer { padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between; }
+    header { border-bottom:1px solid rgba(255,255,255,.08); }
+    footer { border-top:1px solid rgba(255,255,255,.08); flex-wrap:wrap; }
+    .pill { padding:6px 10px; border:1px solid rgba(255,255,255,.12); border-radius:999px; background:rgba(255,255,255,.04); font-size:13px; }
+    .btn { cursor:pointer; user-select:none; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.06); color:#fff; font-weight:600; }
+    .btn:hover { background:rgba(255,255,255,.10); }
+    .btn:disabled { opacity:.45; cursor:not-allowed; }
+    #stage { display:grid; place-items:center; padding:10px; }
+    canvas { width:min(980px, 100%); height:auto; aspect-ratio: 16/9; border-radius:18px;
+      border:1px solid rgba(255,255,255,.10); background: radial-gradient(1200px 800px at 30% 20%, rgba(87,130,255,.18), transparent 55%),
+                  radial-gradient(900px 700px at 80% 80%, rgba(80,255,180,.12), transparent 55%),
+                  rgba(255,255,255,.03);
+      box-shadow: 0 20px 60px rgba(0,0,0,.45);
+    }
+    .hint { opacity:.85; font-size:13px; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size:12px;
+      padding:2px 6px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <div class="pill"><b>Juego:</b> El Mundo en Juego</div>
+      <div class="pill" id="pillScene">Escena: 1/9</div>
+      <div class="pill" id="pillScore">Puntaje: 0/100</div>
+      <div class="pill" id="pillTime">Tiempo: 08:00</div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button class="btn" id="btnRestart">Reiniciar</button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <canvas id="c" width="1280" height="720" aria-label="Juego Canvas"></canvas>
+  </div>
+
+  <footer>
+    <div class="hint">
+      Controles: <span class="kbd">1</span>-<span class="kbd">4</span> eligen opción · <span class="kbd">Enter</span> confirmar ·
+      <span class="kbd">N</span> siguiente · <span class="kbd">R</span> reiniciar
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <button class="btn" id="btnPrev">◀ Atrás</button>
+      <button class="btn" id="btnConfirm">Confirmar</button>
+      <button class="btn" id="btnNext">Siguiente ▶</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  // =========================
+  // CONFIG DEL JUEGO (EDITA AQUÍ)
+  // =========================
+  const TOTAL_TIME_SECONDS = 8 * 60; // 8 minutos
+
+  // 9 pantallas/escenas (base). Puedes cambiar textos, opciones y puntajes.
+  // type:
+  //  - "intro": pantalla informativa (sin puntaje)
+  //  - "mcq": selección única
+  //  - "multi": selección múltiple (2 respuestas)
+  //  - "short": respuesta corta (validación por palabras clave)
+  const SCENES = [
+    {
+      id: "intro",
+      type: "intro",
+      title: "MISIÓN: SALVAR EL ORDEN MUNDIAL",
+      body:
+        "Vas a jugar para entender:\n" +
+        "• Orden mundial\n• Sistema internacional\n• Relaciones internacionales\n" +
+        "• Mundialización e internacionalización\n• Actores y problemas actuales\n" +
+        "Y al final: un nuevo modelo de Gobernanza Global Colaborativa y Digital.\n\n" +
+        "Presiona N para iniciar.",
+      points: 0
+    },
+    {
+      id: "orden_mundial",
+      type: "mcq",
+      title: "RETO 1 (10 pts) — ¿QUIÉN MANDA EN EL MUNDO?",
+      body: "Elige la opción que mejor describe quién influye más en las decisiones globales hoy.",
+      options: [
+        "Solo los ciudadanos",
+        "Los actores con más poder económico/político (Estados poderosos y grandes empresas)",
+        "Solo las ONGs",
+        "Nadie influye"
+      ],
+      correct: [1],
+      points: 10,
+      reveal:
+        "✅ Orden Mundial: cómo se organiza el poder global en un momento histórico.\n" +
+        "Quienes tienen más poder suelen influir más en decisiones globales."
+    },
+    {
+      id: "sistema_internacional",
+      type: "mcq",
+      title: "RETO 2 (10 pts) — SISTEMA INTERNACIONAL",
+      body: "¿Por qué hablamos de 'sistema internacional'?",
+      options: [
+        "Porque existe un presidente del mundo",
+        "Porque hay una única autoridad mundial",
+        "Porque no hay autoridad mundial única y los Estados se relacionan con acuerdos, tratados o conflictos",
+        "Porque todos los países obedecen las mismas leyes siempre"
+      ],
+      correct: [2],
+      points: 10,
+      reveal:
+        "✅ Sistema internacional: conjunto de relaciones entre Estados\n" +
+        "sin una autoridad mundial única; se organizan con acuerdos, tratados o conflictos."
+    },
+    {
+      id: "relaciones_internacionales",
+      type: "multi",
+      title: "RETO 3 (15 pts) — RELACIONES INTERNACIONALES",
+      body: "Selecciona 2 áreas que estudian las Relaciones Internacionales para entender cómo interactúan los países.",
+      options: [
+        "Política",
+        "Economía",
+        "Moda",
+        "Jardinería"
+      ],
+      correct: [0, 1],
+      maxSelect: 2,
+      points: 15,
+      reveal:
+        "✅ Relaciones internacionales: estudian cómo interactúan Estados y otros actores\n" +
+        "en política, economía, seguridad, medio ambiente y cultura."
+    },
+    {
+      id: "mundializacion",
+      type: "mcq",
+      title: "RETO 4 (15 pts) — MUNDIALIZACIÓN",
+      body: "La mundialización (globalización) es…",
+      options: [
+        "Que cada país viva aislado",
+        "Conexión e interdependencia económica, tecnológica, cultural y social",
+        "Solo viajes de turismo",
+        "Solo comercio ilegal"
+      ],
+      correct: [1],
+      points: 8, // parte 1 de 15
+      reveal:
+        "✅ Mundialización: proceso de conexión e interdependencia global."
+    },
+    {
+      id: "internacionalizacion",
+      type: "mcq",
+      title: "RETO 4B (15 pts) — INTERNACIONALIZACIÓN",
+      body: "La internacionalización ocurre cuando…",
+      options: [
+        "Una empresa/país se abre a otros mercados manteniendo su base cultural/económica/social",
+        "Un país elimina su identidad",
+        "Se prohíbe exportar e importar",
+        "Solo se habla un idioma"
+      ],
+      correct: [0],
+      points: 7, // completa los 15
+      reveal:
+        "✅ Internacionalización: apertura hacia otros países/mercados\n" +
+        "manteniendo una base propia (cultural, económica, política, social)."
+    },
+    {
+      id: "actores",
+      type: "short",
+      title: "RETO 5 (20 pts) — ACTORES INTERNACIONALES",
+      body:
+        "Escribe 3 actores internacionales.\n" +
+        "Ejemplos: Estados, organizaciones internacionales, multinacionales, ONGs, sociedad civil.\n\n" +
+        "Tip: separa con comas.",
+      keywordsAny: ["estado", "estados", "organizacion", "organizaciones", "onu", "omc", "fmi", "multinacional", "multinacionales", "ong", "ongs", "sociedad", "civil", "ciudadano", "ciudadanos"],
+      minHits: 3,
+      points: 20,
+      reveal:
+        "✅ Actores internacionales: Estados, organizaciones internacionales (ONU, OMC, FMI),\n" +
+        "empresas multinacionales y ONGs/sociedad civil."
+    },
+    {
+      id: "problemas",
+      type: "mcq",
+      title: "RETO 6 (10 pts) — PROBLEMAS DEL MUNDO ACTUAL",
+      body: "Elige un problema global que afecta la estabilidad mundial.",
+      options: [
+        "Cambio climático",
+        "Que todos tengan el mismo ingreso",
+        "Que no exista tecnología",
+        "Que no haya comercio"
+      ],
+      correct: [0],
+      points: 10,
+      reveal:
+        "✅ Problemas actuales: conflictos, desigualdad, cambio climático,\n" +
+        "guerras comerciales y retos tecnológicos (ciberataques, desempleo, mal uso de IA)."
+    },
+    {
+      id: "modelo",
+      type: "mcq",
+      title: "RETO FINAL (20 pts) — NUEVO ORDEN: GOBERNANZA GLOBAL DIGITAL",
+      body: "¿Qué caracteriza el modelo propuesto de Gobernanza Global Colaborativa y Digital?",
+      options: [
+        "Poder concentrado solo en Estados poderosos",
+        "Cooperación, tecnología responsable y participación ciudadana (Consejo Global Digital)",
+        "Eliminar organizaciones internacionales",
+        "Prohibir la tecnología"
+      ],
+      correct: [1],
+      points: 20,
+      reveal:
+        "✅ Modelo: Gobernanza Global Colaborativa y Digital.\n" +
+        "• Poder compartido • Transparencia • Participación ciudadana\n" +
+        "• Consejo Global Digital con decisiones basadas en datos y consenso."
+    },
+    {
+      id: "end",
+      type: "intro",
+      title: "🏆 RESULTADO FINAL",
+      body: "¡Juego terminado!\n\n" +
+            "Tu puntaje y retroalimentación aparecen arriba.\n" +
+            "Presiona R para reiniciar o cierra esta ventana.",
+      points: 0
+    }
+  ];
+
+  // =========================
+  // MOTOR BASE (Canvas)
+  // =========================
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  const pillScene = document.getElementById("pillScene");
+  const pillScore = document.getElementById("pillScore");
+  const pillTime  = document.getElementById("pillTime");
+
+  const btnPrev = document.getElementById("btnPrev");
+  const btnConfirm = document.getElementById("btnConfirm");
+  const btnNext = document.getElementById("btnNext");
+  const btnRestart = document.getElementById("btnRestart");
+
+  let sceneIndex = 0;
+  let score = 0;
+  let timeLeft = TOTAL_TIME_SECONDS;
+  let timerId = null;
+
+  // Estado de respuesta por escena
+  const answers = new Map(); // sceneIndex -> { selected:[], text:"", confirmed:true/false, earned:number }
+
+  // UI state
+  let selected = [];  // indices seleccionados (mcq/multi)
+  let inputText = ""; // para "short"
+  let showReveal = false;
+
+  function startTimer() {
+    stopTimer();
+    timerId = setInterval(() => {
+      if (sceneIndex >= SCENES.length - 1) return;
+      timeLeft = Math.max(0, timeLeft - 1);
+      if (timeLeft === 0) {
+        // se acaba el tiempo → fin
+        goToEnd();
+      }
+      updateTopBar();
+      draw();
+    }, 1000);
+  }
+
+  function stopTimer() {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+  }
+
+  function resetGame() {
+    sceneIndex = 0;
+    score = 0;
+    timeLeft = TOTAL_TIME_SECONDS;
+    answers.clear();
+    selected = [];
+    inputText = "";
+    showReveal = false;
+    updateTopBar();
+    draw();
+    startTimer();
+  }
+
+  function goToEnd() {
+    sceneIndex = SCENES.length - 1;
+    selected = [];
+    inputText = "";
+    showReveal = false;
+    updateTopBar();
+    draw();
+    stopTimer();
+  }
+
+  function clampScene() {
+    sceneIndex = Math.max(0, Math.min(sceneIndex, SCENES.length - 1));
+  }
+
+  function loadSceneState() {
+    const saved = answers.get(sceneIndex);
+    selected = saved?.selected ? [...saved.selected] : [];
+    inputText = saved?.text ?? "";
+    showReveal = saved?.confirmed ?? false;
+  }
+
+  function updateTopBar() {
+    pillScene.textContent = `Escena: ${Math.min(sceneIndex + 1, SCENES.length)}/${SCENES.length}`;
+    pillScore.textContent = `Puntaje: ${score}/100`;
+    pillTime.textContent  = `Tiempo: ${formatTime(timeLeft)}`;
+    const sc = SCENES[sceneIndex];
+    const isEnd = sceneIndex >= SCENES.length - 1;
+    btnPrev.disabled = sceneIndex === 0;
+    btnNext.disabled = isEnd;
+    btnConfirm.disabled = isEnd || sc.type === "intro";
+  }
+
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60).toString().padStart(2, "0");
+    const s = Math.floor(sec % 60).toString().padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function wrapText(text, x, y, maxWidth, lineHeight) {
+    const lines = [];
+    const paragraphs = String(text).split("\n");
+    for (const p of paragraphs) {
+      const words = p.split(" ");
+      let line = "";
+      for (const w of words) {
+        const test = line ? line + " " + w : w;
+        const width = ctx.measureText(test).width;
+        if (width > maxWidth && line) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      }
+      lines.push(line);
+    }
+    let yy = y;
+    for (const ln of lines) {
+      ctx.fillText(ln, x, yy);
+      yy += lineHeight;
+    }
+    return yy;
+  }
+
+  function drawCard(x, y, w, h, r=18) {
+    ctx.save();
+    ctx.beginPath();
+    roundRect(x, y, w, h, r);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w/2, h/2);
+    ctx.moveTo(x+rr, y);
+    ctx.arcTo(x+w, y, x+w, y+h, rr);
+    ctx.arcTo(x+w, y+h, x, y+h, rr);
+    ctx.arcTo(x, y+h, x, y, rr);
+    ctx.arcTo(x, y, x+w, y, rr);
+    ctx.closePath();
+  }
+
+  function draw() {
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Header text inside canvas
+    const sc = SCENES[sceneIndex];
+    const margin = 56;
+    const cardX = margin, cardY = 90, cardW = W - margin*2, cardH = H - 170;
+
+    // Title
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.font = "700 34px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillText(sc.title, margin, 60);
+
+    // Card
+    drawCard(cardX, cardY, cardW, cardH);
+
+    // Body
+    ctx.font = "500 20px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillStyle = "rgba(255,255,255,0.90)";
+    let y = cardY + 44;
+    y = wrapText(sc.body, cardX + 32, y, cardW - 64, 28) + 12;
+
+    // Render UI based on type
+    if (sc.type === "mcq" || sc.type === "multi") {
+      const optsY0 = Math.max(y, cardY + 190);
+      const optH = 56;
+      const gap = 14;
+
+      for (let i = 0; i < sc.options.length; i++) {
+        const oy = optsY0 + i * (optH + gap);
+        const ox = cardX + 32;
+        const ow = cardW - 64;
+
+        const isSel = selected.includes(i);
+        ctx.save();
+        ctx.beginPath();
+        roundRect(ox, oy, ow, optH, 14);
+        ctx.fillStyle = isSel ? "rgba(87,130,255,0.22)" : "rgba(255,255,255,0.05)";
+        ctx.fill();
+        ctx.strokeStyle = isSel ? "rgba(87,130,255,0.55)" : "rgba(255,255,255,0.12)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.font = "600 18px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+        ctx.fillText(`${i+1}. ${sc.options[i]}`, ox + 16, oy + 36);
+        ctx.restore();
+      }
+
+      // Helper
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "500 14px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      const helper = sc.type === "multi" ? `Selecciona ${sc.maxSelect} opciones y presiona Enter.` : "Selecciona 1 opción y presiona Enter.";
+      ctx.fillText(helper, cardX + 32, cardY + cardH - 28);
+    }
+
+    if (sc.type === "short") {
+      const boxX = cardX + 32;
+      const boxY = Math.max(y + 10, cardY + 240);
+      const boxW = cardW - 64;
+      const boxH = 70;
+
+      ctx.save();
+      ctx.beginPath();
+      roundRect(boxX, boxY, boxW, boxH, 14);
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      ctx.font = "600 18px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      const shown = inputText.length ? inputText : "Escribe aquí (teclado)...";
+      ctx.fillText(shown.length > 80 ? shown.slice(0, 80) + "…" : shown, boxX + 16, boxY + 42);
+
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "500 14px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      ctx.fillText("Presiona Enter para confirmar.", cardX + 32, cardY + cardH - 28);
+      ctx.restore();
+    }
+
+    // Reveal / feedback
+    if (showReveal && sc.reveal) {
+      const rX = cardX + 32;
+      const rW = cardW - 64;
+      const rH = 140;
+      const rY = cardY + cardH - rH - 44;
+
+      ctx.save();
+      ctx.beginPath();
+      roundRect(rX, rY, rW, rH, 16);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(80,255,180,0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.font = "600 18px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      ctx.fillText("Retroalimentación", rX + 16, rY + 32);
+
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.font = "500 16px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      wrapText(sc.reveal, rX + 16, rY + 58, rW - 32, 22);
+
+      ctx.restore();
+    }
+
+    // End summary
+    if (sceneIndex === SCENES.length - 1) {
+      ctx.save();
+      const rX = cardX + 32;
+      const rY = cardY + 230;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.font = "800 48px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      ctx.fillText(`${score}/100`, rX, rY);
+
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.font = "600 18px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      const band = score >= 80 ? "Excelente comprensión" : score >= 60 ? "Buen nivel" : "Reforzar conceptos";
+      ctx.fillText(band, rX, rY + 34);
+
+      ctx.fillStyle = "rgba(255,255,255,0.62)";
+      ctx.font = "500 16px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      ctx.fillText(`Tiempo restante: ${formatTime(timeLeft)}`, rX, rY + 64);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function toggleSelect(idx) {
+    const sc = SCENES[sceneIndex];
+    if (sc.type === "mcq") {
+      selected = [idx];
+    } else if (sc.type === "multi") {
+      if (selected.includes(idx)) {
+        selected = selected.filter(i => i !== idx);
+      } else {
+        if (selected.length < (sc.maxSelect ?? 2)) selected = [...selected, idx];
+      }
+    }
+    showReveal = false;
+    draw();
+  }
+
+  function confirmAnswer() {
+    const sc = SCENES[sceneIndex];
+    if (sc.type === "intro") return;
+
+    // Already confirmed?
+    const existing = answers.get(sceneIndex);
+    if (existing?.confirmed) {
+      showReveal = true;
+      draw();
+      return;
+    }
+
+    let earned = 0;
+
+    if (sc.type === "mcq" || sc.type === "multi") {
+      const corr = (sc.correct ?? []).slice().sort().join(",");
+      const sel  = selected.slice().sort().join(",");
+      const ok = corr === sel;
+      earned = ok ? sc.points : 0;
+    } else if (sc.type === "short") {
+      const text = (inputText || "").toLowerCase();
+      const hits = countKeywordHits(text, sc.keywordsAny ?? []);
+      const ok = hits >= (sc.minHits ?? 1);
+      earned = ok ? sc.points : Math.floor(sc.points * 0.5); // medio crédito si intenta
+    }
+
+    answers.set(sceneIndex, { selected:[...selected], text: inputText, confirmed:true, earned });
+    score = Math.min(100, score + earned);
+    showReveal = true;
+    updateTopBar();
+    draw();
+  }
+
+  function countKeywordHits(text, keywords) {
+    let hits = 0;
+    const seen = new Set();
+    for (const k of keywords) {
+      if (seen.has(k)) continue;
+      if (text.includes(k)) { hits++; seen.add(k); }
+    }
+    return hits;
+  }
+
+  function nextScene() {
+    if (sceneIndex >= SCENES.length - 1) return;
+    sceneIndex++;
+    clampScene();
+    loadSceneState();
+    updateTopBar();
+    draw();
+  }
+
+  function prevScene() {
+    if (sceneIndex <= 0) return;
+    sceneIndex--;
+    clampScene();
+    loadSceneState();
+    updateTopBar();
+    draw();
+  }
+
+  // =========================
+  // INPUT (teclado + mouse)
+  // =========================
+  window.addEventListener("keydown", (e) => {
+    const sc = SCENES[sceneIndex];
+    const key = e.key.toLowerCase();
+
+    if (key === "r") return resetGame();
+    if (key === "n") return nextScene();
+    if (key === "arrowright") return nextScene();
+    if (key === "arrowleft") return prevScene();
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      confirmAnswer();
+      return;
+    }
+
+    if (sc.type === "mcq" || sc.type === "multi") {
+      if (["1","2","3","4"].includes(e.key)) {
+        toggleSelect(Number(e.key) - 1);
+      }
+      return;
+    }
+
+    if (sc.type === "short") {
+      // Captura texto para respuesta corta
+      if (e.key === "Backspace") {
+        inputText = inputText.slice(0, -1);
+        showReveal = false;
+        draw();
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        inputText += e.key;
+        showReveal = false;
+        draw();
+      }
+    }
+  });
+
+  canvas.addEventListener("click", (ev) => {
+    const sc = SCENES[sceneIndex];
+    if (!(sc.type === "mcq" || sc.type === "multi")) return;
+
+    // Map click to option boxes (approx)
+    const rect = canvas.getBoundingClientRect();
+    const sx = (ev.clientX - rect.left) * (canvas.width / rect.width);
+    const sy = (ev.clientY - rect.top) * (canvas.height / rect.height);
+
+    const margin = 56;
+    const cardX = margin, cardY = 90, cardW = canvas.width - margin*2, cardH = canvas.height - 170;
+
+    // option layout must match draw() estimates
+    // We'll search y area where options are drawn:
+    // We'll approximate with fixed block starting at cardY+190.
+    const optsY0 = cardY + 190;
+    const optH = 56;
+    const gap = 14;
+    const ox = cardX + 32;
+    const ow = cardW - 64;
+
+    if (sx < ox || sx > ox + ow) return;
+    for (let i = 0; i < (sc.options?.length ?? 0); i++) {
+      const oy = optsY0 + i * (optH + gap);
+      if (sy >= oy && sy <= oy + optH) {
+        toggleSelect(i);
+        break;
+      }
+    }
+  });
+
+  // Buttons
+  btnRestart.addEventListener("click", resetGame);
+  btnPrev.addEventListener("click", prevScene);
+  btnNext.addEventListener("click", nextScene);
+  btnConfirm.addEventListener("click", confirmAnswer);
+
+  // Init
+  resetGame();
+})();
+</script>
+</body>
+</html>
